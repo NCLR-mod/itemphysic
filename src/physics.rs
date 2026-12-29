@@ -117,9 +117,16 @@ pub fn tick(host: &mut dyn ServerHost) {
             }
         }
         if done {
-            list.swap_remove(i);
+            // Move the last element into the removed slot without importing the
+            // separately linked Vec::swap_remove assertion helper on NCLR iOS.
+            if let Some(last) = list.pop() {
+                if let Some(slot) = list.get_mut(i) {
+                    *slot = last;
+                }
+            }
         } else {
             i += 1;
         }
     }
 }
+
