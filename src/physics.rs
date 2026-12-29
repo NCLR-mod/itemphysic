@@ -46,10 +46,13 @@ fn track(entity: EntityRef, prev_vy: f64) {
 
 /// 丢出物品：把原版那点固定的小速度换成正对视角的方向 × 力度 + 上抬。
 pub fn toss(host: &mut dyn ServerHost, event: &ItemTossEvent) {
-    if !flag(host, "enabled", true) {
+    if !flag(host, "enabled", true) || flag(host, "stable", true) {
         return;
     }
-    let custom = flag(host, "customthrow", true);
+    let custom = flag(host, "customthrow", false);
+    let bounce = flag(host, "bounce", false);
+    let drag = num(host, "friction", 0.0).clamp(0.0, 0.9);
+    if !custom && !bounce && drag == 0.0 { return; }
     let entity = event.item.entity();
 
     if !custom {
@@ -70,17 +73,18 @@ pub fn toss(host: &mut dyn ServerHost, event: &ItemTossEvent) {
     let v = [view[0] * power, view[1] * power + lift, view[2] * power];
     // 刚造出来还没进世界时这次写入可能不生效，下一 tick 还会补一次。
     let _ = entity.set_velocity(host, v);
-    track(entity, v[1]);
+    if bounce || drag > 0.0 { track(entity, v[1]); }
 }
 
 /// 每 tick 追一次：空气阻力、落地弹跳、地面摩擦。
 pub fn tick(host: &mut dyn ServerHost) {
-    if !flag(host, "enabled", true) {
+    if !flag(host, "enabled", true) || flag(host, "stable", true) {
         lock().clear();
         return;
     }
-    let drag = num(host, "friction", 0.55).clamp(0.0, 0.9);
-    let bounce = flag(host, "bounce", true);
+    let drag = num(host, "friction", 0.0).clamp(0.0, 0.9);
+    let bounce = flag(host, "bounce", false);
+    if !bounce && drag == 0.0 { lock().clear(); return; }
     let bounce_power = num(host, "bouncepower", 0.22).clamp(0.0, 0.6);
 
     let mut list = lock();
@@ -107,19 +111,26 @@ pub fn tick(host: &mut dyn ServerHost) {
                     t.bounced = true;
                 }
                 // 已经躺着滑：慢慢停住，停下就不再插手。
-                if t.bounced && v[1].abs() < 0.02 && horizontal < 0.004 {
+                if (t.bounced || !bounce) && v[1].abs() < 0.02 && horizontal < 0.004 {
                     done = true;
                 }
                 t.prev_vy = v[1];
-                let _ = t.entity.set_velocity(host, v);
+                if !done && v != vel { let _ = t.entity.set_velocity(host, v); }
             } else {
                 done = true;
             }
         }
         if done {
-            list.swap_remove(i);
+            // Move the last element into the removed slot without importing the
+            // separately linked Vec::swap_remove assertion helper on NCLR iOS.
+            if let Some(last) = list.pop() {
+                if let Some(slot) = list.get_mut(i) {
+                    *slot = last;
+                }
+            }
         } else {
             i += 1;
         }
     }
 }
+

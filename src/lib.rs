@@ -1,4 +1,4 @@
-//! ItemPhysic Lite 1.3 的 NCLR/Horizon 移植：掉落物按视角抛出、带落地弹跳与摩擦。
+//! ItemPhysic Lite 风格的 NCLR/Horizon 移植：空中翻滚、落地平躺，以及可选的投掷物理。
 //!
 //! 原版是 1.8.9 Forge 的客户端模组（CreativeMD），这里保持模组名与 id（`itemphysic`）。
 //! 原版在客户端自算位置并同步；Horizon 的模组 API 不给客户端改实体位移，所以这一版把
@@ -11,6 +11,10 @@ mod hotkey;
 mod menu;
 mod menu_data;
 mod physics;
+mod pose;
+mod render;
+
+use std::sync::Arc;
 
 use mod_api::{
     ClientHost, ClientTickPreEvent, Flow, Hooks, ItemTossEvent,
@@ -18,6 +22,7 @@ use mod_api::{
     ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent,
     ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, ServerHost,
     ServerTickEvent, ServerTickPhase, TouchInputEvent,
+    RegisterEntityRenderersEvent,
 };
 
 use menu_data::MOD_ID;
@@ -39,6 +44,10 @@ impl Hooks for ItemPhysic {
         for row in menu_data::ROWS {
             let _ = registrar.register_setting(menu::spec_of(row));
         }
+    }
+
+    fn register_entity_renderers(&self, _cx: &RegistrationContext, event: &mut RegisterEntityRenderersEvent<'_>) {
+        event.renderers.register("minecraft:item".into(), Arc::new(render::DropRenderer));
     }
 
     fn item_toss(&self, host: &mut dyn ServerHost, event: &mut ItemTossEvent) -> Flow {
@@ -65,6 +74,7 @@ impl Hooks for ItemPhysic {
     }
 
     fn client_tick_pre(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPreEvent) {
+        render::tick(host);
         if !host.on(MOD_ID) {
             return;
         }
@@ -116,3 +126,4 @@ impl Hooks for ItemPhysic {
         menu::touch(host, event)
     }
 }
+
