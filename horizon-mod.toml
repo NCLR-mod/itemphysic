@@ -1,9 +1,9 @@
 id = "itemphysic"
 name = "物品物理掉落"
-version = "1.4.0"
-description = "物品物理掉落（ItemPhysic Lite 风格 NCLR 移植）：掉落物空中翻滚，落地平躺并停止旋转和上下浮动；自动拾取保持原版。保留可选投掷/弹跳/摩擦。右方括号键打开功能菜单。"
+version = "1.4.1"
+description = "物品物理掉落（ItemPhysic Lite 风格 NCLR 移植）：默认稳定模式：掉落物平躺、不旋转、不浮动，保持原版掉落轨迹和自动拾取；可选实验物理。右方括号键打开功能菜单。"
 authors = ["CreativeMD", "NCLR port"]
-license = "LicenseRef-MITNC-1.0"
+license = "LicenseRef-MITNC-1.0 AND LGPL-3.0-only"
 api = "0.2"
 side = "both"
 capabilities = ["registries"]

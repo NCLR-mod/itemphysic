@@ -14,6 +14,7 @@ use crate::{menu_data::MOD_ID, pose};
 static SEEN: LazyLock<Mutex<HashSet<u32>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 static RESTING: LazyLock<Mutex<HashMap<u32, bool>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static ENABLED: AtomicBool = AtomicBool::new(true);
+static STABLE: AtomicBool = AtomicBool::new(true);
 static BLOCKS: LazyLock<Mutex<HashMap<ItemKey, bool>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static PENDING: LazyLock<Mutex<HashSet<ItemKey>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
 
@@ -21,13 +22,15 @@ static PENDING: LazyLock<Mutex<HashSet<ItemKey>>> = LazyLock::new(|| Mutex::new(
 pub(crate) fn tick(host: &dyn ClientHost) {
     let active = host.on(MOD_ID) && host.setting_bool("enabled").unwrap_or(true);
     ENABLED.store(active, Ordering::Relaxed);
+    let stable = host.setting_bool("stable").unwrap_or(true);
+    STABLE.store(stable, Ordering::Relaxed);
     let seen = std::mem::take(&mut *SEEN.lock().unwrap_or_else(|e| e.into_inner()));
     if !active || !host.playing() {
         RESTING.lock().unwrap_or_else(|e| e.into_inner()).clear();
         return;
     }
     // Each cached observation lasts only until the next client tick. No persistent ID state.
-    let resting: HashMap<_, _> = seen.into_iter().take(512).filter_map(|id| {
+    let resting: HashMap<_, _> = seen.into_iter().filter(|_| !stable).take(512).filter_map(|id| {
         let entity = host.entity(id)?;
         let grounded = entity.on_ground(host) == Some(true)
             || entity.velocity(host).is_none_or(|v| v.iter().all(|n| n.abs() < 0.01));
@@ -61,7 +64,7 @@ impl EntityRenderer for DropRenderer {
         let count = pose::copies(stack.count());
         let enabled = ENABLED.load(Ordering::Relaxed);
         // Missing motion snapshot safely defaults to a resting pose.
-        let grounded = if enabled {
+        let grounded = if enabled && !STABLE.load(Ordering::Relaxed) {
             SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(entity.id);
             RESTING.lock().unwrap_or_else(|e| e.into_inner()).get(&entity.id).copied().unwrap_or(true)
         } else { true };
